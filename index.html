@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- No network access at all: every run time is computed in this page from the expressions you paste. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Cron Timeline</title>
+<meta name="description" content="Paste cron expressions and see them explained field by field, the next run times in any timezone, a weekly heat strip, the classic traps (day-of-month OR day-of-week, */7, DST gaps and repeats, Sunday 0 or 7), and where two schedules collide. Linux cron, GitHub Actions, Kubernetes, 6-field and Quartz. Runs entirely in your browser.">
+<script>
+try { var t = localStorage.getItem('cron-timeline:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --page:#f6f6f4;--card:#fff;--well:#f1f1ee;--border:#e3e3e0;--text:#191919;--muted:#666;--accent:#257de0;--accent-bg:#e6f0fc;
+  --bad:#b3261e;--bad-bg:#fdecea;--warn:#8a5a00;--warn-bg:#fff4d6;--ok:#0b6b2a;--ok-bg:#e7f5ea;--skip:#8a8a85;--violet:#6d4bc4;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;--page:#111;--card:#191919;--well:#222;--border:#2e2e2e;--text:#f2f2f2;--muted:#a3a3a3;--accent:#5aa2f0;--accent-bg:#16263a;
+  --bad:#ff8a80;--bad-bg:#3a1a18;--warn:#ffcc4d;--warn-bg:#3a2f10;--ok:#7ddc95;--ok-bg:#15301c;--skip:#6f6f6f;--violet:#b49cf5;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;--page:#111;--card:#191919;--well:#222;--border:#2e2e2e;--text:#f2f2f2;--muted:#a3a3a3;--accent:#5aa2f0;--accent-bg:#16263a;
+  --bad:#ff8a80;--bad-bg:#3a1a18;--warn:#ffcc4d;--warn-bg:#3a2f10;--ok:#7ddc95;--ok-bg:#15301c;--skip:#6f6f6f;--violet:#b49cf5;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--text);font:15px/1.5 var(--sans);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1160px;margin:0 auto;padding:40px 16px 80px}
+header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0;max-width:70ch}
+.iconbtn{flex:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card);cursor:pointer;display:grid;place-items:center}
+.iconbtn:hover{background:var(--well)}
+.btn{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}
+.btn:hover{background:var(--well)}
+.btn.sm{padding:2px 9px;font-size:13px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:20px}
+.bar label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.bar select,.bar input{border:1px solid var(--border);border-radius:8px;background:var(--card);padding:5px 8px;font-size:14px;max-width:100%}
+.privacy{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.privacy svg{color:var(--ok);flex:none}
+textarea{width:100%;border:1px solid var(--border);border-radius:10px;background:var(--card);padding:10px 12px;font:13.5px/1.55 var(--mono);min-height:150px;resize:vertical;margin-top:12px}
+.hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+code{font:13px var(--mono);background:var(--well);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+h2.sec{font-size:16px;margin:30px 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-top:14px}
+.card.errc{border-color:var(--bad)}
+.chead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.chead h3{margin:0;font-size:16px}
+.chead .expr{font:600 15px var(--mono);overflow-wrap:anywhere}
+.badge{font:600 11px var(--sans);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px}
+.say{font-size:16px;margin:8px 0 0}
+.cmd{font-size:13px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+table.fields{width:100%;border-collapse:collapse;margin-top:10px;font-size:13.5px;table-layout:fixed}
+table.fields th,table.fields td{text-align:left;padding:5px 8px 5px 0;border-top:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}
+table.fields th{font-weight:600;color:var(--muted);font-size:12px;border-top:0}
+table.fields td.raw{font-family:var(--mono)}
+table.fields col.c1{width:22%}table.fields col.c2{width:18%}
+@media (max-width:560px){table.fields col.c1{width:27%}table.fields col.c2{width:22%}table.fields .vals{display:none}}
+.split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:12px}
+@media (max-width:820px){.split{grid-template-columns:1fr}}
+.sub{font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:12px 0 6px}
+.runs{list-style:none;margin:0;padding:0;font-size:13.5px;max-height:420px;overflow:auto;border:1px solid var(--border);border-radius:10px}
+.runs li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;padding:5px 10px;border-top:1px solid var(--border)}
+.runs li:first-child{border-top:0}
+.runs .when{font-family:var(--mono);font-size:13px}
+.runs .rel{color:var(--muted);font-size:12.5px}
+.runs .utc{color:var(--muted);font-size:12px;font-family:var(--mono);flex-basis:100%}
+.runs .flag{flex-basis:100%;font-size:12.5px;border-radius:6px;padding:1px 6px}
+.flag.moved{background:var(--warn-bg);color:var(--warn)}
+.flag.rep{background:var(--accent-bg);color:var(--accent)}
+.warns{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.w{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:8px 12px;font-size:14px;border:1px solid var(--border)}
+.w .ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 12px var(--sans);color:#fff;margin-top:1px}
+.w.bad{background:var(--bad-bg);border-color:transparent}.w.bad .ic{background:var(--bad)}
+.w.warn{background:var(--warn-bg);border-color:transparent}.w.warn .ic{background:var(--warn)}
+.w.info .ic{background:var(--accent)}
+.w b{display:block}
+.heat{display:grid;grid-template-columns:32px repeat(24,minmax(0,1fr));gap:2px;font-size:10.5px;color:var(--muted)}
+.heat .hd{text-align:center;font-size:9.5px}
+.heat .rl{align-self:center}
+.heat .c{aspect-ratio:1;border-radius:2px;background:var(--well)}
+.heatnote{font-size:12px;color:var(--muted);margin-top:6px}
+.lane{margin-top:8px}
+.lane .ln{font-size:13px;display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.lane .ln span{color:var(--muted);font-size:12px}
+.lane svg{display:block;width:100%;height:26px}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:3px 10px;font-size:13px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.cmp{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.cmp label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px;flex:1 1 220px}
+.cmp select{border:1px solid var(--border);border-radius:8px;background:var(--card);padding:5px 8px;font-size:13px;width:100%}
+.verdict{margin-top:10px;border-radius:12px;padding:12px 14px}
+.verdict.ok{background:var(--ok-bg)}.verdict.bad{background:var(--bad-bg)}
+.verdict b{display:block}
+details.doc{margin-top:10px}
+details.doc summary{cursor:pointer;font-weight:600}
+.doc p,.doc li{font-size:14px;color:var(--text)}
+.doc table{border-collapse:collapse;font-size:13px;width:100%;table-layout:fixed}
+.doc th,.doc td{border-top:1px solid var(--border);padding:5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.zone{font-size:13.5px;color:var(--muted);margin-top:8px}
+.err{color:var(--bad);font-size:14px;margin-top:6px}
+footer{margin-top:48px;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between}
+footer a{color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Cron Timeline</h1>
+      <p class="lede">Paste one cron expression or a whole crontab. See what each field means, when it really runs in the timezone you pick, and the traps: day-of-month OR day-of-week, <code>*/7</code> that is not every 7 minutes, clock changes, and schedules that never fire.</p>
+    </div>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch to dark theme">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </header>
+
+  <div class="bar">
+    <button class="btn primary" id="sample" type="button">Load the sample</button>
+    <label>Dialect
+      <select id="dialect">
+        <option value="cron">Linux cron (Vixie, cronie)</option>
+        <option value="gha">GitHub Actions schedule</option>
+        <option value="k8s">Kubernetes CronJob</option>
+        <option value="sec6">6 fields with seconds</option>
+        <option value="quartz">Quartz (7 fields, ? L W #)</option>
+      </select></label>
+    <label>Timezone
+      <select id="tz"></select></label>
+    <label>Show
+      <select id="count"><option value="10">10 runs</option><option value="25" selected>25 runs</option><option value="50">50 runs</option><option value="100">100 runs</option></select></label>
+    <label>Starting from
+      <input id="from" type="datetime-local" step="60"></label>
+    <button class="btn" id="now" type="button">Now</button>
+    <button class="btn" id="clear" type="button">Clear</button>
+  </div>
+  <p class="privacy"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 2.5 3.8v3.9c0 3.2 2.3 5.9 5.5 6.8 3.2-.9 5.5-3.6 5.5-6.8V3.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Nothing is sent anywhere. This page cannot make network requests.</p>
+
+  <textarea id="input" spellcheck="false" aria-label="Cron expressions, one per line" placeholder="30 2 * * * /usr/local/bin/backup.sh&#10;Weekly report: 0 9 * * MON&#10;- cron: '*/15 * * * *'&#10;CRON_TZ=Europe/London 0 7 * * 1-5 send-digest"></textarea>
+  <p class="hint">One per line. A crontab line keeps its command as the label, or write <code>Label: expression</code>. Comments (<code>#</code>) and variables are skipped; a <code>CRON_TZ=Zone</code> line, or <code>timezone:</code> / <code>timeZone:</code> from workflow or CronJob YAML, sets the zone for that schedule.</p>
+
+  <div id="out" aria-live="polite"></div>
+
+  <footer>
+    <span>Cron Timeline · one HTML file, MIT licensed · part of <a href="https://thiraphat-ps-dev.github.io/thira-tools/">Thira Tools</a></span>
+    <a href="https://github.com/thiraphat-ps-dev/cron-timeline">Source</a>
+  </footer>
+</main>
+
+<script>
+/* ENGINE START */
+var CronEngine = (function () {
+'use strict';
+
+var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+var DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+var DAY = 864e5;
+
+// What differs between the schedulers this page knows.
+//  star: how "is this day field restricted?" is decided for the OR rule.
+//    vixie  - the field's first character is '*' (cronie/Vixie entry.c), so */2 counts as unrestricted.
+//    robfig - a part is * or ? with step 1 (robfig/cron, used by Kubernetes), so */2 counts as restricted.
+//  dst: what happens to wall-clock times that are skipped or repeated by a clock change.
+//    vixie   - cron(8): fixed-time jobs in a skipped hour run right after the change, and run once in a repeated hour;
+//              jobs with * in the minute or hour field follow the new clock (skipped, or run twice).
+//    gha     - GitHub: times in a skipped hour move to the next valid time; repeated hour not documented.
+//    literal - every wall time is matched as it happens: skipped in a gap, twice in a repeat.
+var DIALECTS = {
+  cron: { label: 'Linux cron (Vixie, cronie)', n: [5], sec: false, star: 'vixie', dst: 'vixie', dow7: 'ok', nStep: 'error', q: 'error', macros: true, reboot: true, command: true, wrapDow0: true },
+  gha: { label: 'GitHub Actions schedule', n: [5], sec: false, star: 'vixie', dst: 'gha', dow7: 'warn', nStep: 'warn', q: 'warn', macros: false, reboot: false, command: false },
+  k8s: { label: 'Kubernetes CronJob', n: [5], sec: false, star: 'robfig', dst: 'literal', dow7: 'error', nStep: 'ok', q: 'ok', macros: true, reboot: false, command: false },
+  sec6: { label: '6 fields with seconds', n: [6], sec: true, star: 'vixie', dst: 'literal', dow7: 'ok', nStep: 'ok', q: 'ok', macros: true, reboot: false, command: false },
+  quartz: { label: 'Quartz', n: [6, 7], sec: true, quartz: true, dst: 'literal', nStep: 'ok', macros: false, reboot: false, command: false }
+};
+var MACROS = { '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *', '@monthly': '0 0 1 * *', '@weekly': '0 0 * * 0', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@hourly': '0 * * * *' };
+
+function defs(d) {
+  var list = [];
+  if (d.sec) list.push({ key: 'sec', name: 'second', min: 0, max: 59 });
+  list.push({ key: 'min', name: 'minute', min: 0, max: 59 }, { key: 'hour', name: 'hour', min: 0, max: 23 },
+    { key: 'dom', name: 'day of month', min: 1, max: 31 }, { key: 'mon', name: 'month', min: 1, max: 12, names: MON, nameBase: 1 },
+    d.quartz ? { key: 'dow', name: 'day of week', min: 1, max: 7, names: DOW, nameBase: 1 } : { key: 'dow', name: 'day of week', min: 0, max: 7, names: DOW, nameBase: 0 });
+  if (d.quartz) list.push({ key: 'year', name: 'year', min: 1970, max: 2099 });
+  return list;
+}
+
+function Err(msg, hint) { var e = new Error(msg); e.hint = hint; return e; }
+
+// One value: a number or a three-letter name.
+function val(tok, def, info) {
+  if (/^\d+$/.test(tok)) {
+    var n = +tok;
+    if (n < def.min || n > def.max) {
+      if (def.key === 'dow' && n === 7 && def.max === 7) return n;
+      throw Err(def.name + ' ' + n + ' is out of range ' + def.min + '–' + def.max + '.',
+        def.key === 'dow' && n === 0 && def.min === 1 ? 'Quartz numbers days 1–7 starting with Sunday = 1. Write 1 or SUN.' :
+        def.key === 'hour' && n === 24 ? 'Midnight is 0.' : def.key === 'dom' && n === 0 ? 'Days of the month start at 1.' : null);
+    }
+    return n;
+  }
+  if (def.names && /^[A-Za-z]{3}$/.test(tok)) {
+    var i = def.names.indexOf(tok.toUpperCase());
+    if (i !== -1) { info.names = true; return i + def.nameBase; }
+  }
+  if (def.names && /^[A-Za-z]+$/.test(tok)) throw Err('"' + tok + '" is not a ' + def.name + ' name.', 'Use the first three letters: ' + def.names.slice(0, 3).join(', ') + ', …');
+  throw Err('Cannot read "' + tok + '" in the ' + def.name + ' field.');
+}
+
+// A list of parts: *, a, a-b, each with an optional /step.
+function parseField(raw, def, d, dk) {
+  var size = def.max - def.min + 1, vals = {}, parts = [], info = { names: false, nameRange: false };
+  var star = false;
+  if (raw === '') throw Err('Empty ' + def.name + ' field.');
+  raw.split(',').forEach(function (p) {
+    if (p === '') throw Err('Empty item in the ' + def.name + ' field "' + raw + '".');
+    var sl = p.split('/');
+    if (sl.length > 2) throw Err('Too many / in "' + p + '".');
+    var base = sl[0], step = 1, part = { raw: p };
+    if (sl.length === 2) {
+      if (!/^\d+$/.test(sl[1])) throw Err('Step "' + sl[1] + '" in "' + p + '" is not a number.');
+      step = +sl[1];
+      if (step === 0) throw Err('A step of 0 in "' + p + '" is not allowed.');
+    }
+    var lo, hi, kind;
+    if (base === '*' || base === '?') {
+      if (base === '?') {
+        if (!(def.key === 'dom' || def.key === 'dow')) throw Err('? is only allowed in the day-of-month or day-of-week field.');
+        if (d.q === 'error') throw Err('? is not valid in ' + d.label + '.', 'It is Quartz syntax. Use * here, or switch the dialect to Quartz.');
+        if (d.quartz) throw Err('? cannot be used inside a list or with a step.');
+      }
+      lo = def.min; hi = def.key === 'dow' && !d.quartz ? 6 : def.max; kind = 'all';
+      if (d.star === 'robfig' && step === 1) star = true;
+    } else if (base.indexOf('-') > 0) {
+      var r = base.split('-');
+      if (r.length !== 2 || r[1] === '') throw Err('Cannot read the range "' + base + '".');
+      var i1 = {}, i2 = {};
+      lo = val(r[0], def, i1); hi = val(r[1], def, i2);
+      if (i1.names || i2.names) { info.names = true; info.nameRange = true; }
+      kind = 'range';
+      if (lo > hi) {
+        if (d.wrapDow0 && def.key === 'dow' && hi === 0) hi = 7; // cronie: "FRI-SUN" means 5-7
+        else if (d.quartz) kind = 'wrap';
+        else throw Err('The range ' + base + ' runs backwards. Cron ranges do not wrap around.', def.key === 'dow' ? 'Split it: for Friday to Monday write 5-6,0-1 (or FRI-SAT,SUN-MON).' : def.key === 'hour' ? 'Split it: for 22:00 to 02:00 write 22-23,0-2.' : 'Split it into two ranges.');
+      }
+    } else {
+      lo = hi = val(base, def, info); kind = 'one';
+      if (sl.length === 2) {
+        if (d.nStep === 'error') throw Err('"' + p + '" (a single value with a step) is rejected by Vixie cron and cronie.', 'Write ' + base + '-' + def.max + '/' + step + ' for "every ' + step + ' starting at ' + base + '".');
+        hi = def.key === 'dow' && !d.quartz ? 6 : def.max; kind = 'from';
+      }
+    }
+    part.kind = kind; part.lo = lo; part.hi = hi; part.step = step; part.stepped = sl.length === 2;
+    if (kind === 'wrap') {
+      for (var x = lo; x <= hi + size; x += step) vals[((x - def.min) % size) + def.min] = true;
+    } else for (var y = lo; y <= hi; y += step) vals[y] = true;
+    parts.push(part);
+  });
+  if (d.star === 'vixie') star = raw.charAt(0) === '*';
+  var list = Object.keys(vals).map(Number).sort(function (a, b) { return a - b; });
+  return { raw: raw, def: def, parts: parts, vals: vals, list: list, star: star, names: info.names, nameRange: info.nameRange };
+}
+
+function quartzDom(raw, def, d) {
+  var m;
+  if (raw === '?') return { q: '?' };
+  if (raw === 'L') return { q: 'L', off: 0, raw: raw };
+  if ((m = /^L-(\d+)$/.exec(raw))) { if (+m[1] > 30) throw Err('L-' + m[1] + ': the offset must be 30 or less.'); return { q: 'L', off: +m[1], raw: raw }; }
+  if (raw === 'LW' || raw === 'WL') return { q: 'LW', raw: raw };
+  if ((m = /^(\d+)W$/.exec(raw))) { var n = +m[1]; if (n < 1 || n > 31) throw Err('Day ' + n + ' is out of range 1–31.'); return { q: 'W', day: n, raw: raw }; }
+  if (/[LW]/i.test(raw)) throw Err('Cannot read "' + raw + '". L and W must stand alone in the day-of-month field.', 'Valid: L, L-3, LW, 15W.');
+  return null;
+}
+function quartzDow(raw, def, d) {
+  var m, info = {};
+  if (raw === '?') return { q: '?' };
+  if ((m = /^([A-Za-z]{3}|\d)L$/.exec(raw))) return { q: 'lastX', x: val(m[1], def, info), raw: raw };
+  if ((m = /^([A-Za-z]{3}|\d)#(\d)$/.exec(raw))) {
+    var k = +m[2]; if (k < 1 || k > 5) throw Err('In ' + raw + ' the number after # must be 1–5.');
+    return { q: 'nth', x: val(m[1], def, info), k: k, raw: raw };
+  }
+  if (raw !== 'L' && /[L#]/.test(raw)) throw Err('Cannot read "' + raw + '". Use 6L (last Friday) or 6#3 (third Friday) on its own.');
+  return null;
+}
+
+function daysIn(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+function wdOf(y, m, d) { return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); }
+function nearestWeekday(y, m, day) {
+  var dim = daysIn(y, m); if (day > dim) return -1;
+  var wd = wdOf(y, m, day);
+  if (wd === 6) return day === 1 ? 3 : day - 1;
+  if (wd === 0) return day === dim ? day - 2 : day + 1;
+  return day;
+}
+function lastWeekday(y, m) { var dim = daysIn(y, m), wd = wdOf(y, m, dim); return wd === 6 ? dim - 1 : wd === 0 ? dim - 2 : dim; }
+
+/* ---------- Parse one schedule ---------- */
+function parse(text, dk) {
+  var d = DIALECTS[dk], s = { dialect: dk, d: d, src: text.trim(), command: '', notes: [] };
+  var t = s.src, m;
+  if (!t) throw Err('Empty expression.');
+  if (t.charAt(0) === '@') {
+    m = /^(@[A-Za-z]+)(?:\s+([\s\S]*))?$/.exec(t);
+    if (!m) throw Err('Cannot read "' + t + '".');
+    var name = m[1].toLowerCase(), rest = (m[2] || '').trim();
+    if (!d.macros) throw Err(d.label + ' does not support ' + name + '.', MACROS[name] ? 'Write the five fields instead: ' + MACROS[name] : name === '@reboot' ? 'There is no "at boot" schedule here.' : null);
+    if (name === '@reboot') {
+      if (!d.reboot) throw Err(d.label + ' has no @reboot.', 'It only exists in crontab, where it runs a command when the cron daemon starts.');
+      s.reboot = true; s.command = rest; s.macro = name; return s;
+    }
+    if (name === '@every') throw Err('@every is a robfig/cron extension that Kubernetes does not document.', 'Use a step instead, for example */30 * * * *.');
+    if (!MACROS[name]) throw Err('Unknown macro ' + name + '.', 'Known: @yearly, @annually, @monthly, @weekly, @daily, @midnight, @hourly' + (d.reboot ? ', @reboot' : '') + '.');
+    if (rest && !d.command) throw Err('Unexpected text after ' + name + ': "' + rest + '".');
+    s.macro = name; s.command = rest;
+    t = (d.sec ? '0 ' : '') + MACROS[name];
+  }
+  var toks;
+  if (d.command && !s.macro) {
+    m = /^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/.exec(t);
+    if (!m) throw Err('A crontab schedule needs 5 fields: minute hour day-of-month month day-of-week.', countHint(t.split(/\s+/).length));
+    toks = m.slice(1, 6); s.command = (m[6] || '').trim();
+  } else toks = t.split(/\s+/);
+  if (d.n.indexOf(toks.length) === -1) throw Err(d.label + ' needs ' + d.n.join(' or ') + ' fields, this has ' + toks.length + '.', countHint(toks.length, dk));
+  var ds = defs(d); s.f = {};
+  for (var i = 0; i < ds.length; i++) {
+    var def = ds[i], raw = toks[i];
+    if (raw === undefined) { s.f.year = null; continue; }
+    if (d.quartz && def.key === 'dom') { var qd = quartzDom(raw, def, d); if (qd) { s.f.dom = { raw: raw, def: def, special: qd, parts: [], list: [], vals: {} }; continue; } }
+    if (d.quartz && def.key === 'dow') { var qw = quartzDow(raw, def, d); if (qw) { s.f.dow = { raw: raw, def: def, special: qw, parts: [], list: [], vals: {} }; continue; } }
+    try { s.f[def.key] = parseField(d.quartz && def.key === 'dow' && raw === 'L' ? '7' : raw, def, d, dk); if (raw === 'L') s.f.dow.raw = 'L'; }
+    catch (e) { if (!/field/.test(e.message)) e.message = def.name.charAt(0).toUpperCase() + def.name.slice(1) + ' field: ' + e.message; throw e; }
+  }
+  if (!s.f.sec) s.f.sec = { raw: '0', list: [0], vals: { 0: true }, parts: [], implicit: true };
+  // Day-of-week as a 0-6 (Sunday = 0) lookup.
+  s.dow7 = [false, false, false, false, false, false, false];
+  if (!s.f.dow.special) s.f.dow.list.forEach(function (v) { s.dow7[d.quartz ? v - 1 : v % 7] = true; });
+  else if (s.f.dow.special.q === 'lastX' || s.f.dow.special.q === 'nth') s.dow7[s.f.dow.special.x - 1] = true;
+  if (!d.quartz && s.f.dow.vals[7]) {
+    if (d.dow7 === 'error') throw Err('Day-of-week field: 7 is out of range 0–6 in ' + d.label + '.', 'Kubernetes uses robfig/cron, where Sunday is only 0 (or SUN).');
+    s.uses7 = true;
+  }
+  if (d.quartz) {
+    var dq = s.f.dom.special && s.f.dom.special.q === '?', wq = s.f.dow.special && s.f.dow.special.q === '?';
+    if (dq && wq) throw Err('Quartz allows ? in only one of day-of-month and day-of-week.');
+    if (!dq && !wq) throw Err('Quartz needs ? in either day-of-month or day-of-week.', 'Quartz does not support both day fields at once. "Every day" is * in day-of-month and ? in day-of-week: ' + toks.slice(0, 3).join(' ') + ' * ' + toks[4] + ' ?' + (toks[6] ? ' ' + toks[6] : ''));
+    s.qDay = dq ? 'dow' : 'dom';
+  }
+  // Times of day, in seconds, sorted.
+  var tod = [];
+  s.f.hour.list.forEach(function (h) { s.f.min.list.forEach(function (mi) { s.f.sec.list.forEach(function (se) { tod.push(h * 3600 + mi * 60 + se); }); }); });
+  s.tod = tod;
+  // cron(8): a job is "wildcard" when its minute or hour field starts with *.
+  s.wild = s.f.min.raw.charAt(0) === '*' || s.f.hour.raw.charAt(0) === '*';
+  return s;
+}
+function countHint(n, dk) {
+  if (n === 6) return dk === 'quartz' ? null : 'Six fields usually means a seconds field first (Spring, node-cron, Quartz). Switch the dialect to "6 fields with seconds" or Quartz.';
+  if (n === 7) return 'Seven fields is Quartz (seconds first, year last). Switch the dialect to Quartz.';
+  if (n === 5 && (dk === 'sec6' || dk === 'quartz')) return 'Five fields is standard cron. Switch the dialect to Linux cron, GitHub Actions or Kubernetes.';
+  return null;
+}
+
+/* ---------- Which days ---------- */
+function dayOk(s, y, m, d, wd) {
+  if (s.f.year && !s.f.year.vals[y]) return false;
+  if (!s.f.mon.vals[m]) return false;
+  if (s.d.quartz) {
+    if (s.qDay === 'dom') {
+      var q = s.f.dom.special;
+      if (!q) return !!s.f.dom.vals[d];
+      if (q.q === 'L') return d === daysIn(y, m) - q.off;
+      if (q.q === 'LW') return d === lastWeekday(y, m);
+      return d === nearestWeekday(y, m, q.day);
+    }
+    var w = s.f.dow.special;
+    if (!w || w.q === undefined) return s.dow7[wd];
+    if (w.q === 'lastX') return wd === w.x - 1 && d + 7 > daysIn(y, m);
+    return wd === w.x - 1 && Math.ceil(d / 7) === w.k;
+  }
+  var a = !!s.f.dom.vals[d], b = s.dow7[wd];
+  return (s.f.dom.star || s.f.dow.star) ? a && b : a || b;
+}
+
+/* ---------- Timezones ---------- */
+var fmts = {};
+function fmt(tz) {
+  return fmts[tz] || (fmts[tz] = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', era: 'short' }));
+}
+// Offset of the zone from UTC at instant t, in ms (wall = t + offset).
+function offsetAt(tz, t) {
+  if (tz === 'UTC' || tz === 'Etc/UTC') return 0;
+  var p = fmt(tz).formatToParts(new Date(t)), o = {};
+  for (var i = 0; i < p.length; i++) o[p[i].type] = p[i].value;
+  var y = +o.year; if (o.era === 'BC' || o.era === 'B') y = 1 - y;
+  var w = Date.UTC(y, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second);
+  var tt = Math.floor(t / 1000) * 1000;
+  var dt = new Date(w); if (y >= 0 && y < 100) { dt.setUTCFullYear(y); w = dt.getTime(); }
+  return w - tt;
+}
+function validTz(tz) { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch (e) { return false; } }
+
+// Offsets that apply to the wall-clock day starting at wallBase. A clock change, if any, is found to the minute.
+var zcache = {};
+function zoneDay(tz, wallBase) {
+  var key = tz + '|' + wallBase;
+  if (zcache[key]) return zcache[key];
+  var lo = wallBase - 15 * 36e5, hi = wallBase + 39 * 36e5, oLo = offsetAt(tz, lo), oHi = offsetAt(tz, hi), z;
+  if (oLo === oHi) z = { o: oLo };
+  else {
+    while (hi - lo > 6e4) {
+      var mid = lo + Math.floor((hi - lo) / 12e4) * 6e4;
+      if (offsetAt(tz, mid) === oLo) lo = mid; else hi = mid;
+    }
+    z = { T: hi, oB: oLo, oA: oHi };
+  }
+  var n = 0; for (var k in zcache) n++;
+  if (n > 4000) zcache = {};
+  return (zcache[key] = z);
+}
+// Real instants at which a wall-clock time occurs: none (gap), one, or two (repeat).
+function instants(tz, w) {
+  var z = zoneDay(tz, Math.floor(w / DAY) * DAY);
+  if (z.o !== undefined) return [w - z.o];
+  var r = [], c1 = w - z.oB, c2 = w - z.oA;
+  if (c1 < z.T) r.push(c1);
+  if (c2 >= z.T) r.push(c2);
+  return r;
+}
+// Clock changes between two instants.
+function transitions(tz, from, to) {
+  var out = [], step = 6 * 36e5, prev = offsetAt(tz, from);
+  for (var t = from + step; t <= to + step; t += step) {
+    var o = offsetAt(tz, t);
+    if (o !== prev) {
+      var lo = t - step, hi = t;
+      while (hi - lo > 6e4) { var mid = lo + Math.floor((hi - lo) / 12e4) * 6e4; if (offsetAt(tz, mid) === prev) lo = mid; else hi = mid; }
+      if (hi <= to) out.push({ T: hi, oB: prev, oA: o });
+      prev = o;
+    }
+  }
+  return out;
+}
+// A wall-clock time typed by a person -> an instant (a time in a gap moves forward to the change).
+function wallToInstant(tz, w) {
+  var r = instants(tz, w);
+  if (r.length) return r[0];
+  return zoneDay(tz, Math.floor(w / DAY) * DAY).T;
+}
+
+/* ---------- Next runs ---------- */
+function model(s, tzFromLine) {
+  if (s.dialect === 'cron' && tzFromLine) return 'literal'; // cronie has no clock-change handling for CRON_TZ jobs
+  return s.d.dst;
+}
+// Runs on one wall-clock day, sorted. Each run: { t: instant, w: the wall time it was scheduled for, f: flag }.
+function dayRuns(s, tz, base, mdl, skipped) {
+  var z = zoneDay(tz, base), tod = s.tod, out = [], i, w;
+  if (z.o !== undefined) {
+    for (i = 0; i < tod.length; i++) { w = base + tod[i] * 1000; out.push({ t: w - z.o, w: w, f: '' }); }
+    return out;
+  }
+  for (i = 0; i < tod.length; i++) {
+    w = base + tod[i] * 1000;
+    var c1 = w - z.oB, c2 = w - z.oA, v1 = c1 < z.T, v2 = c2 >= z.T;
+    if (v1 && v2) {
+      if (mdl === 'vixie' && !s.wild) out.push({ t: c1, w: w, f: 'once' });
+      else { out.push({ t: c1, w: w, f: 'rep1' }); out.push({ t: c2, w: w, f: 'rep2' }); }
+    } else if (v1) out.push({ t: c1, w: w, f: '' });
+    else if (v2) out.push({ t: c2, w: w, f: '' });
+    else if ((mdl === 'vixie' && !s.wild) || mdl === 'gha') out.push({ t: z.T, w: w, f: 'moved' });
+    else if (skipped) skipped.push(w);
+  }
+  out.sort(function (a, b) { return a.t - b.t || (a.f === 'moved') - (b.f === 'moved'); });
+  var ded = [];
+  for (i = 0; i < out.length; i++) {
+    if (ded.length && ded[ded.length - 1].t === out[i].t) { var last = ded[ded.length - 1]; if (out[i].f === 'moved') (last.also = last.also || []).push(out[i].w); continue; }
+    ded.push(out[i]);
+  }
+  return ded;
+}
+// opts: { limit, end, mdl, maxDays }. Returns { runs, never } (never: nothing within the search window).
+function nextRuns(s, tz, start, opts) {
+  opts = opts || {};
+  var limit = opts.limit || 25, end = opts.end || Infinity, mdl = opts.mdl || s.d.dst, runs = [];
+  if (s.reboot) return { runs: runs, reboot: true };
+  var day = Math.floor((start + offsetAt(tz, start)) / DAY) - 1;
+  var maxDay = day + (opts.maxDays || 366 * 28 + 2);
+  if (s.f.year) maxDay = Math.min(maxDay, Math.floor(Date.UTC(2100, 0, 1) / DAY));
+  var found = false;
+  while (day <= maxDay && runs.length < limit) {
+    var base = day * DAY;
+    if (base - 15 * 36e5 > end) break;
+    var dt = new Date(base), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate();
+    if (!s.f.mon.vals[m] || (s.f.year && !s.f.year.vals[y])) { day = Math.floor(Date.UTC(y, m, 1) / DAY); continue; }
+    if (dayOk(s, y, m, d, dt.getUTCDay())) {
+      found = true;
+      var z = zoneDay(tz, base);
+      if (z.o !== undefined) {
+        var tod = s.tod, lo = 0, hi = tod.length, first = base - z.o;
+        while (lo < hi) { var mid = (lo + hi) >> 1; if (first + tod[mid] * 1000 <= start) lo = mid + 1; else hi = mid; }
+        for (var i = lo; i < tod.length && runs.length < limit; i++) {
+          var t = first + tod[i] * 1000; if (t > end) break;
+          runs.push({ t: t, w: t + z.o, f: '' });
+        }
+      } else {
+        var dr = dayRuns(s, tz, base, mdl);
+        for (var j = 0; j < dr.length && runs.length < limit; j++) { if (dr[j].t > start && dr[j].t <= end) runs.push(dr[j]); }
+      }
+    }
+    day++;
+  }
+  return { runs: runs, never: !found && runs.length === 0 && day > maxDay };
+}
+
+return { DIALECTS: DIALECTS, MACROS: MACROS, MON: MON, DOW: DOW, parse: parse, dayOk: dayOk, offsetAt: offsetAt, validTz: validTz, zoneDay: zoneDay, instants: instants,
+  transitions: transitions, wallToInstant: wallToInstant, model: model, dayRuns: dayRuns, nextRuns: nextRuns, daysIn: daysIn, nearestWeekday: nearestWeekday, lastWeekday: lastWeekday };
+})();
+/* ENGINE END */
+</script>
+<script>
+(function () {
+'use strict';
+var E = CronEngine;
+var $ = function (id) { return document.getElementById(id); };
+function h(tag, props) {
+  var el = document.createElement(tag);
+  if (props) for (var k in props) {
+    var v = props[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+  return el;
+}
+function add(el, c) {
+  if (c == null || c === false) return;
+  if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+  el.append(c.nodeType ? c : String(c));
+}
+function code(t) { return h('code', { text: t }); }
+var SVGNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs) { var el = document.createElementNS(SVGNS, tag); for (var k in attrs) el.setAttribute(k, attrs[k]); return el; }
+
+/* ---------- Formatting ---------- */
+var DAYN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MONN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function hm(sec, withSec) { var hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60; return pad(hh) + ':' + pad(mm) + (withSec ? ':' + pad(ss) : ''); }
+function offStr(o) { var m = Math.round(o / 6e4), s = m < 0 ? '−' : '+'; m = Math.abs(m); return 'UTC' + s + pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+// A wall-clock ms value, formatted.
+function wallStr(w, withSec) {
+  var d = new Date(w);
+  return DAYN[d.getUTCDay()].slice(0, 3) + ' ' + d.getUTCDate() + ' ' + MONN[d.getUTCMonth()].slice(0, 3) + ' ' + d.getUTCFullYear() + ' ' + hm(Math.floor((w % 864e5 + 864e5) % 864e5 / 1000), withSec);
+}
+function wallTime(w, withSec) { return hm(Math.floor((w % 864e5 + 864e5) % 864e5 / 1000), withSec); }
+function wallDate(w) { var d = new Date(w); return DAYN[d.getUTCDay()].slice(0, 3) + ' ' + d.getUTCDate() + ' ' + MONN[d.getUTCMonth()].slice(0, 3) + ' ' + d.getUTCFullYear(); }
+function isoUtc(t, withSec) { return new Date(t).toISOString().slice(0, withSec ? 19 : 16).replace('T', ' ') + 'Z'; }
+function rel(ms) {
+  var s = Math.round(ms / 1000), a = Math.abs(s);
+  var txt = a < 60 ? a + ' s' : a < 3600 ? Math.round(a / 60) + ' min' : a < 172800 ? Math.floor(a / 3600) + ' h ' + Math.round(a % 3600 / 60) + ' min' : Math.floor(a / 86400) + ' d ' + Math.round(a % 86400 / 3600) + ' h';
+  return s >= 0 ? 'in ' + txt : txt + ' ago';
+}
+function joinAnd(a) { return a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+// [1,2,3,5] -> "1–3, 5"
+function ranges(list, name) {
+  var out = [], i = 0;
+  while (i < list.length) {
+    var j = i; while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+    if (j - i >= 2) out.push(name(list[i]) + '–' + name(list[j])); else for (var k = i; k <= j; k++) out.push(name(list[k]));
+    i = j + 1;
+  }
+  return out;
+}
+
+/* ---------- Explanation ---------- */
+function nameFn(s, key) {
+  if (key === 'mon') return function (v) { return MONN[v - 1].slice(0, 3); };
+  if (key === 'dow') return function (v) { return DAYN[(s.d.quartz ? v - 1 : v) % 7].slice(0, 3); };
+  if (key === 'hour') return function (v) { return pad(v) + ':00'; };
+  return function (v) { return String(v); };
+}
+var UNIT = { sec: 'second', min: 'minute', hour: 'hour', dom: 'day', mon: 'month', dow: 'day of the week', year: 'year' };
+function ord(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function partMeaning(s, key, p) {
+  var nm = nameFn(s, key), u = UNIT[key];
+  if (p.kind === 'all' && !p.stepped) return 'every ' + u;
+  if (p.kind === 'all') return 'every ' + ord(p.step) + ' ' + u + ' starting at ' + nm(p.lo);
+  if (p.kind === 'one') return nm(p.lo);
+  if (p.kind === 'from') return 'every ' + ord(p.step) + ' ' + u + ' from ' + nm(p.lo) + ' to the end';
+  var r = nm(p.lo) + ' to ' + nm(p.hi === 7 && key === 'dow' && !s.d.quartz ? 0 : p.hi) + (p.kind === 'wrap' ? ' (wrapping around)' : '');
+  return p.stepped ? 'every ' + ord(p.step) + ' ' + u + ' from ' + r : r;
+}
+function fieldRows(s) {
+  var rows = [], order = s.d.sec ? ['sec', 'min', 'hour', 'dom', 'mon', 'dow', 'year'] : ['min', 'hour', 'dom', 'mon', 'dow'];
+  order.forEach(function (k) {
+    var f = s.f[k]; if (!f) return;
+    var means, values;
+    if (f.special) {
+      var q = f.special, dn = function (x) { return DAYN[x - 1]; };
+      means = q.q === '?' ? 'no value (the other day field decides)' : q.q === 'L' ? (q.off ? q.off + ' day' + (q.off > 1 ? 's' : '') + ' before the last day of the month' : 'the last day of the month') :
+        q.q === 'LW' ? 'the last weekday (Mon–Fri) of the month' : q.q === 'W' ? 'the weekday nearest to day ' + q.day + ', staying in the same month' :
+        q.q === 'lastX' ? 'the last ' + dn(q.x) + ' of the month' : 'the ' + ord(q.k) + ' ' + dn(q.x) + ' of the month';
+      values = '';
+    } else {
+      means = f.parts.map(function (p) { return partMeaning(s, k, p); }).join('; ');
+      if (f.parts.length === 1 && f.parts[0].kind === 'all' && !f.parts[0].stepped) values = 'all';
+      else {
+        var list = k === 'dow' && !s.d.quartz ? s.dow7.map(function (b, i) { return b ? i : -1; }).filter(function (x) { return x >= 0; }) : f.list;
+        var nm = k === 'mon' ? nameFn(s, 'mon') : k === 'dow' ? function (v) { return DAYN[v].slice(0, 3); } : function (v) { return String(v); };
+        if (k === 'dow' && s.d.quartz) list = list.map(function (v) { return v - 1; });
+        values = ranges(list, nm).join(', ');
+      }
+    }
+    rows.push({ key: k, name: f.def ? f.def.name : 'second', raw: f.raw, means: means, values: values });
+  });
+  return rows;
+}
+function sentence(s) {
+  if (s.reboot) return 'Once, when the cron daemon starts (normally at boot).';
+  var f = s.f, secs = f.sec.list, mins = f.min.list, hrs = f.hour.list, withSec = !!s.d.sec && !(secs.length === 1 && secs[0] === 0);
+  var time;
+  var all = function (fl) { return fl.parts && fl.parts.length === 1 && fl.parts[0].kind === 'all' && !fl.parts[0].stepped; };
+  var stepAll = function (fl) { return fl.parts && fl.parts.length === 1 && fl.parts[0].kind === 'all' && fl.parts[0].stepped; };
+  if (secs.length === 1 && mins.length === 1 && hrs.length <= 6) {
+    time = 'At ' + joinAnd(hrs.map(function (x) { return hm(x * 3600 + mins[0] * 60 + secs[0], withSec); }));
+  } else {
+    var sp = '';
+    if (s.d.sec) sp = all(f.sec) ? 'Every second' : stepAll(f.sec) ? 'Every ' + f.sec.parts[0].step + ' seconds' : 'At second ' + joinAnd(ranges(secs, String));
+    var mp = all(f.min) ? (sp ? 'of every minute' : 'Every minute') : stepAll(f.min) ? (sp ? 'of every ' + ord(f.min.parts[0].step) + ' minute' : 'Every ' + ord(f.min.parts[0].step) + ' minute') + ' (' + joinAnd(ranges(mins, String).slice(0, 6)) + (mins.length > 6 ? ', …' : '') + ')' :
+      (sp ? 'of ' : 'At ') + 'minute' + (mins.length > 1 ? 's ' : ' ') + joinAnd(ranges(mins, String));
+    var hp = all(f.hour) ? 'of every hour' : stepAll(f.hour) ? 'of every ' + ord(f.hour.parts[0].step) + ' hour (' + joinAnd(ranges(hrs, function (x) { return pad(x) + ':00'; }).slice(0, 6)) + (hrs.length > 6 ? ', …' : '') + ')' :
+      hrs.length === 1 ? 'past ' + pad(hrs[0]) + ':00 (' + pad(hrs[0]) + ':00–' + pad(hrs[0]) + ':59)' : 'during hours ' + joinAnd(ranges(hrs, function (x) { return pad(x); }));
+    if (all(f.min) && all(f.hour) && (!s.d.sec || all(f.sec))) hp = '';
+    time = [sp, mp, hp].filter(Boolean).join(' ');
+  }
+  var days;
+  var dowNames = function () { return joinAnd(ranges(s.dow7.map(function (b, i) { return b ? i : -1; }).filter(function (x) { return x >= 0; }), function (v) { return DAYN[v]; })); };
+  if (s.d.quartz) {
+    days = s.qDay === 'dom' ? (f.dom.special ? 'on ' + fieldRows(s).filter(function (r) { return r.key === 'dom'; })[0].means : all(f.dom) ? 'every day' : 'on day ' + joinAnd(ranges(f.dom.list, String)) + ' of the month')
+      : (f.dow.special ? 'on ' + fieldRows(s).filter(function (r) { return r.key === 'dow'; })[0].means : all(f.dow) ? 'every day' : 'on ' + dowNames());
+  } else {
+    var domR = !all(f.dom), dowR = s.dow7.some(function (b) { return !b; }) || !all(f.dow);
+    var domTxt = 'on day ' + joinAnd(ranges(f.dom.list, String)) + ' of the month', dowTxt = 'on ' + dowNames();
+    if (!domR && !dowR) days = 'every day';
+    else if (domR && !dowR) days = domTxt;
+    else if (!domR && dowR) days = dowTxt;
+    else if (f.dom.star || f.dow.star) days = domTxt + ', but only if it is also a ' + dowNames().replace(/ and /, ' or ');
+    else days = domTxt + ', and also ' + dowTxt + ' (either one)';
+  }
+  var mon = all(f.mon) ? '' : ' in ' + joinAnd(ranges(f.mon.list, function (v) { return MONN[v - 1]; }));
+  var yr = f.year && !all(f.year) ? ' in ' + joinAnd(ranges(f.year.list, String)) : '';
+  return time + ', ' + days + mon + yr + '.';
+}
+
+/* ---------- Warnings ---------- */
+function stepGaps(s, key, f) {
+  // A step that does not divide the cycle: the gap across the boundary is shorter.
+  var p = f.parts.length === 1 ? f.parts[0] : null;
+  if (!p || !p.stepped || (p.kind !== 'all' && p.kind !== 'from')) return null;
+  var size = { sec: 60, min: 60, hour: 24, dom: 31, mon: 12 }[key];
+  if (!size || f.list.length < 2) return null;
+  var first = f.list[0], last = f.list[f.list.length - 1];
+  var cyc = key === 'dom' ? null : (first + size) - last;
+  if (key === 'dom') return { last: last, first: first, dom: true };
+  if (cyc === p.step) return null;
+  return { last: last, first: first, gap: cyc };
+}
+function warnings(s, tz, ctx) {
+  var W = [], f = s.f, d = s.d;
+  function w(level, title, body) { W.push({ level: level, title: title, body: body }); }
+  if (s.reboot) { w('info', '@reboot has no clock time', 'It runs once each time the cron daemon starts: at boot, and also after a manual restart of cron. Nothing to show on a timeline.'); return W; }
+  var all = function (fl) { return fl && fl.parts && fl.parts.length === 1 && fl.parts[0].kind === 'all' && !fl.parts[0].stepped; };
+
+  // The OR rule.
+  if (!d.quartz) {
+    var domR = !all(f.dom), dowR = !all(f.dow);
+    if (domR && dowR && !f.dom.star && !f.dow.star) {
+      w('warn', 'Day-of-month OR day-of-week, not AND', ['Both day fields are restricted, so it runs on day ' + ranges(f.dom.list, String).join(', ') + ' of the month and also on every ' + ranges(s.dow7.map(function (b, i) { return b ? i : -1; }).filter(function (x) { return x >= 0; }), function (v) { return DAYN[v]; }).join(', ') + '. "0 9 1-7 * MON" does not mean "the first Monday"; it means days 1–7 plus every Monday. For the first Monday, keep 1-7 and check the weekday in the command, for example ', code('[ "$(date +\\%u)" = 1 ] && …'), ' (the % must be escaped in a crontab).']);
+    } else if (domR && dowR && (f.dom.star || f.dow.star)) {
+      var which = f.dom.star ? f.dom.raw : f.dow.raw;
+      if (d.star === 'vixie') w('warn', 'This one is AND, because "' + which + '" starts with *', ['Vixie cron and cronie only look at the first character: a day field that starts with * counts as unrestricted, so the two day fields are combined with AND here. Kubernetes (robfig/cron) treats ', code(which), ' as restricted and uses OR, so the same line runs on different days there.']);
+      else w('warn', 'This one is AND, because "' + which + '" is a plain *', 'robfig/cron (Kubernetes) uses AND when either day field is * or ?.');
+    } else if (domR && dowR && d.star === 'robfig') {
+      var st = [f.dom, f.dow].filter(function (x) { return x.raw.charAt(0) === '*'; })[0];
+      if (st) w('warn', 'OR here, AND in Linux cron', ['Kubernetes (robfig/cron) treats ', code(st.raw), ' as restricted, so the day fields are OR\'ed. Linux cron sees the leading * and uses AND instead.']);
+    }
+    if (d.sec && domR && dowR) w('info', 'Spring is different', 'Spring\'s @Scheduled/CronExpression requires a day to match both day fields (AND). Unix-style libraries use the OR rule shown here.');
+  }
+  // * in a smaller field while a larger one is fixed.
+  var chain = d.sec ? ['sec', 'min', 'hour'] : ['min', 'hour'];
+  for (var i = 0; i < chain.length - 1; i++) {
+    var small = f[chain[i]], big = f[chain[i + 1]];
+    if (all(small) && !all(big) && !(chain[i] === 'sec' && small.implicit)) {
+      var per = chain[i] === 'sec' ? 60 : 60;
+      w('warn', 'Every ' + UNIT[chain[i]] + ' of the matching ' + UNIT[chain[i + 1]] + 's', ['The ' + UNIT[chain[i]] + ' field is *, so it runs ' + per + ' times in each matching ' + UNIT[chain[i + 1]] + '. To run once, put a number there, for example ', code(chain.map(function (k, j) { return j <= i ? '0' : s.f[k].raw; }).join(' ') + ' …'), '.']);
+      break;
+    }
+  }
+  // Steps.
+  ['sec', 'min', 'hour', 'dom', 'mon'].forEach(function (k) {
+    var fl = f[k]; if (!fl || !fl.parts) return;
+    var g = stepGaps(s, k, fl), p = fl.parts[0];
+    if (g && g.dom) { w('warn', '"' + fl.raw + '" restarts every month', 'Day steps restart on the 1st of each month: the last run of a month is on day ' + g.last + ' (if the month has it) and the next is on day ' + g.first + ', so the gap is shorter at the month boundary (for */2: the 31st and then the 1st).'); return; }
+    if (g) w('warn', '"' + fl.raw + '" is not "every ' + p.step + ' ' + UNIT[k] + 's" across the ' + (k === 'mon' ? 'year' : k === 'hour' ? 'day' : k === 'min' ? 'hour' : 'minute'),
+      'It runs at ' + UNIT[k] + ' ' + joinAnd(ranges(fl.list, String).slice(0, 4)) + (fl.list.length > 4 ? ', …' : '') + ', then starts again at ' + g.first + '. From ' + g.last + ' to ' + g.first + ' is only ' + g.gap + ' ' + UNIT[k] + (g.gap === 1 ? '' : 's') + '. A step always restarts at the start of the field; cron has no "every N minutes since the last run".');
+    fl.parts.forEach(function (q) {
+      if (q.stepped && q.kind === 'range' && q.lo !== fl.def.min) w('info', '"' + q.raw + '" counts from ' + q.lo, 'A step on a range starts at the range start, not at a multiple of ' + q.step + ': ' + joinAnd(fl.list.filter(function (v) { return v >= q.lo && v <= q.hi; }).map(String)) + '.');
+      if (q.stepped && (q.kind === 'range' || q.kind === 'all' || q.kind === 'from') && q.step > q.hi - q.lo) w('info', 'The step in "' + q.raw + '" is larger than the range', 'Only ' + q.lo + ' matches.' + (s.dialect === 'cron' ? ' cronie prints a warning for this.' : ''));
+      if (q.kind === 'from') w('info', '"' + q.raw + '" means ' + q.lo + '-' + (k === 'dow' ? 6 : fl.def.max) + '/' + q.step, s.dialect === 'quartz' ? 'In Quartz a value before / is the starting point.' : 'Kubernetes (robfig/cron), Quartz and most libraries read it this way. Vixie cron and cronie reject it; write ' + q.lo + '-' + fl.def.max + '/' + q.step + ' to be safe.');
+    });
+  });
+  // Days that do not exist in some months.
+  if (!d.quartz || s.qDay === 'dom') {
+    var domL = f.dom.list || [];
+    if (!all(f.dom) && domL.length && domL[0] >= 29) w('info', 'Not every month has day ' + domL[0], 'Months without it are skipped; the run does not move to the last day.' + (d.quartz ? ' Use L for "the last day".' : ' Quartz has L for "the last day"; in cron, run on 28–31 and test in the command whether tomorrow is the 1st.'));
+  }
+  // Sunday.
+  if (!d.quartz) {
+    if (s.uses7) w('info', '7 is Sunday too', d.dow7 === 'warn' ? 'GitHub documents 0–6 for day of week. Write 0 or SUN.' : 'Vixie cron and cronie accept 0 or 7 for Sunday. Kubernetes rejects 7 and GitHub documents only 0–6, so 0 is the portable choice.');
+    if (s.dow7.every(Boolean) && !all(f.dow)) w('info', '"' + f.dow.raw + '" is every day', 'It covers all seven days (with 7 as Sunday), so the day-of-week field does not restrict anything' + (!all(f.dom) && !f.dow.star ? '. Because it is not *, it also turns the day-of-month field into an OR: the job runs every day.' : '.'));
+  } else if (f.dow.parts && f.dow.parts.length && !all(f.dow) && /\d/.test(f.dow.raw) || (f.dow.special && /^\d/.test(f.dow.special.raw || ''))) {
+    w('info', 'Quartz counts days from Sunday = 1', 'In Quartz 1 is Sunday, 2 is Monday … 7 is Saturday (unlike cron, where 1 is Monday). Names such as MON-FRI avoid the mix-up.');
+  }
+  if (d.quartz && f.dow.special && f.dow.special.q === 'nth' && f.dow.special.k === 5) w('info', 'Not every month has a fifth ' + DAYN[f.dow.special.x - 1], 'Months without one are skipped.');
+  if (d.quartz && f.dom.special && f.dom.special.q === 'W') w('info', 'W stays inside the month', 'If day ' + f.dom.special.day + ' is a Saturday the run moves to Friday, if a Sunday to Monday, but never into another month: 1W on a Saturday runs on Monday the 3rd.' + (f.dom.special.day > 28 ? ' In months without day ' + f.dom.special.day + ' this page assumes no run (not verified against Quartz).' : ''));
+  // Names.
+  if ((f.mon.nameRange || (f.dow && f.dow.nameRange)) && !d.quartz) w('info', 'Names in a range', 'Vixie cron\'s original man page said names cannot be used in ranges or lists; cronie, Kubernetes and most libraries accept them. Numbers are the safest choice for old systems.');
+  // Platform notes.
+  if (s.dialect === 'gha') {
+    var minGap = ctx && ctx.minGap;
+    if (minGap != null && minGap < 5 * 6e4) w('bad', 'Faster than GitHub allows', 'GitHub runs scheduled workflows at most once every 5 minutes, so runs ' + Math.round(minGap / 6e4) + ' minute' + (minGap === 6e4 ? '' : 's') + ' apart will not all happen.');
+    if (f.min.vals[0]) w('info', 'The top of the hour is the busiest time', 'GitHub says schedules can be delayed under high load, and the start of every hour is a high-load time. A minute like 17 or 43 usually starts closer to on time.');
+  }
+  if (s.dialect === 'cron' && /(^|[^\\])%/.test(s.command)) w('warn', '% in the command is a newline', ['In a crontab line every unescaped % ends the command and sends the rest as standard input. Write ', code('\\%'), ', for example ', code('date +\\%F'), '.']);
+  if (s.dialect === 'cron' && s.command && /^[\d*?\/,LW#A-Z-]+$/i.test(s.command.split(/\s+/)[0]) && /^[\d*?\/,#LW-]+$/.test(s.command.split(/\s+/)[0]) && s.command.split(/\s+/).length <= 2) w('warn', 'Is this a 6-field expression?', 'The text after the five fields, "' + s.command + '", is read as the command. If it is a year or a seconds field, switch the dialect to 6 fields or Quartz.');
+  if (s.macro && s.macro !== '@reboot') w('info', s.macro + ' is ' + E.MACROS[s.macro], s.macro === '@hourly' ? 'Because the hour field is *, Linux cron treats it as a wildcard job during clock changes.' : 'Same as writing the fields out.');
+  return W;
+}
+
+var PLATFORM = {
+  gha: { title: 'GitHub Actions specifics', body: 'Schedules run in UTC unless the entry has timezone: with an IANA name. They run only on the default branch, at its latest commit, can be delayed under load (the start of every hour is busiest), and in public repositories they are turned off after 60 days without repository activity. The shortest interval is 5 minutes.' },
+  k8s: { title: 'Kubernetes specifics', body: 'Without spec.timeZone the schedule uses the kube-controller-manager\'s local zone (often UTC). Put the zone in spec.timeZone (stable since v1.27); CRON_TZ= or TZ= inside the schedule fails validation. ? means the same as *. If more than 100 runs are missed, only the most recent one is started.' },
+  sec6: { title: 'Which 6-field format?', body: 'Seconds come first: second minute hour day-of-month month day-of-week, as in Spring, node-cron and robfig/cron with seconds. Spring requires both day fields to match (AND); this page uses the Unix OR rule.' },
+  quartz: { title: 'Quartz specifics', body: 'Seconds first, an optional year last, and exactly one of day-of-month and day-of-week must be ?. Days of the week are 1–7 starting with Sunday. Run times are computed, including L, W and #; clock changes follow the literal model (see below) and may differ from Quartz itself.' }
+};
+
+/* ---------- DST notes for one schedule ---------- */
+function dstNotes(s, tz, trans, mdl) {
+  var out = [];
+  if (s.reboot) return out;
+  var seenGap = false, seenRep = false, withSec = !!s.d.sec;
+  trans.forEach(function (tr) {
+    var gap = tr.oA > tr.oB;
+    if ((gap && seenGap) || (!gap && seenRep)) return;
+    var wFrom = tr.T + (gap ? tr.oB : tr.oA), wTo = tr.T + (gap ? tr.oA : tr.oB); // affected wall-clock window [wFrom, wTo)
+    var base = Math.floor(wFrom / 864e5) * 864e5, dt = new Date(base);
+    if (!E.dayOk(s, dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate(), dt.getUTCDay())) return;
+    var skipped = [], runs = E.dayRuns(s, tz, base, mdl, skipped);
+    var when = wallDate(wFrom) + ', ' + wallTime(wFrom) + '–' + wallTime(wTo);
+    if (gap) {
+      var moved = runs.filter(function (r) { return r.f === 'moved'; }), sk = skipped.filter(function (x) { return x >= wFrom && x < wTo; });
+      if (!moved.length && !sk.length) return;
+      seenGap = true;
+      var times = moved.reduce(function (a, r) { return a.concat([r.w], r.also || []); }, []).sort();
+      if (moved.length) out.push({ level: 'warn', title: 'Clocks go forward: ' + when + ' does not exist', body: 'Scheduled for ' + joinAnd(times.slice(0, 4).map(function (x) { return wallTime(x, withSec); })) + (times.length > 4 ? ' and ' + (times.length - 4) + ' more' : '') + '. ' +
+        (mdl === 'vixie' ? 'Linux cron runs a fixed-time job right after the change, at ' + wallTime(tr.T + tr.oA) + '.' : 'GitHub moves runs in a skipped hour to the next valid time, ' + wallTime(tr.T + tr.oA) + '.') + (times.length > 1 ? ' They collapse into one run.' : '') });
+      if (sk.length) out.push({ level: 'warn', title: 'Clocks go forward: ' + when + ' does not exist', body: joinAnd(sk.slice(0, 4).map(function (x) { return wallTime(x, withSec); })) + (sk.length > 4 ? ' and ' + (sk.length - 4) + ' more' : '') + ' ' + (sk.length === 1 ? 'is' : 'are') + ' skipped that day. ' +
+        (mdl === 'vixie' ? 'The minute or hour field starts with *, so cron treats it as a wildcard job and follows the new clock without catching up.' : 'This scheduler matches the wall clock as it happens, so a time that does not exist never matches.') });
+    } else {
+      var rep = runs.filter(function (r) { return r.f === 'rep2'; }), once = runs.filter(function (r) { return r.f === 'once'; });
+      if (!rep.length && !once.length) return;
+      seenRep = true;
+      if (rep.length) out.push({ level: 'warn', title: 'Clocks go back: ' + when + ' happens twice', body: joinAnd(rep.slice(0, 4).map(function (r) { return wallTime(r.w, withSec); })) + (rep.length > 4 ? ' and ' + (rep.length - 4) + ' more' : '') + ' run' + (rep.length === 1 ? 's' : '') + ' twice that day, an hour apart. ' +
+        (mdl === 'vixie' ? 'The minute or hour field starts with *, so cron treats it as a wildcard job and follows the new clock.' : mdl === 'gha' ? 'GitHub does not document this case; it may run once or twice.' : 'This scheduler matches the wall clock as it happens.') });
+      if (once.length) out.push({ level: 'info', title: 'Clocks go back: ' + when + ' happens twice', body: 'Linux cron runs this fixed-time job once, the first time ' + joinAnd(once.slice(0, 3).map(function (r) { return wallTime(r.w, withSec); })) + ' comes round (' + offStr(tr.oB) + ').' });
+    }
+  });
+  return out;
+}
+
+/* ---------- Input ---------- */
+function parseInput(text, dk) {
+  var entries = [], pendingTz = null, lineTz = null;
+  String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (raw, idx) {
+    var l = raw.trim(), m, label = '', tz = null, tzSrc = null;
+    if (!l || l.charAt(0) === '#') return;
+    l = l.replace(/^-\s+/, '');
+    if ((m = /^(?:timezone|timeZone|time_zone)\s*:\s*["']?([^"'\s#]+)["']?\s*(#.*)?$/.exec(l))) {
+      var prev = entries[entries.length - 1];
+      if (prev && !prev.tz && prev.yaml) { prev.tz = m[1]; prev.tzSrc = 'timezone:'; } else pendingTz = m[1];
+      return;
+    }
+    if ((m = /^(?:CRON_TZ|TZ)\s*=\s*["']?([^"'\s]+)["']?\s*$/.exec(l))) { lineTz = m[1]; return; }
+    if ((m = /^(CRON_TZ|TZ)=(\S+)\s+(.+)$/.exec(l))) { tz = m[2]; tzSrc = m[1] + '= prefix'; l = m[3]; }
+    else if (/^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)) return; // crontab variable such as MAILTO=
+    var yaml = false;
+    if ((m = /^(?:cron|schedule)\s*:\s*(.*)$/.exec(l))) { yaml = true; l = m[1]; if (!l) return; }
+    else if ((m = /^([A-Za-z][^:]{0,60}?)\s*:\s+(.+)$/.exec(l))) {
+      if (/^["']?[\d*@?]/.test(m[2])) { label = m[1].trim(); l = m[2]; } else return; // other YAML keys
+    } else if (/^[A-Za-z][\w-]*:\s*$/.test(l)) return;
+    if ((m = /^(["'])(.*?)\1\s*(?:#\s*(.*))?$/.exec(l))) { l = m[2]; if (m[3] && !label) label = m[3].trim(); }
+    var e = { line: idx + 1, src: raw.trim(), label: label, expr: l, yaml: yaml };
+    if (tz) { e.tz = tz; e.tzSrc = tzSrc; }
+    else if (pendingTz) { e.tz = pendingTz; e.tzSrc = 'timeZone:'; pendingTz = null; }
+    else if (lineTz) { e.tz = lineTz; e.tzSrc = 'CRON_TZ line'; }
+    try {
+      e.spec = E.parse(l, dk);
+      if (e.spec.command && !e.label) e.label = e.spec.command;
+      if (e.tzSrc === 'CRON_TZ= prefix' || e.tzSrc === 'TZ= prefix') {
+        if (dk === 'k8s') throw Object.assign(new Error('Kubernetes rejects CRON_TZ= or TZ= inside the schedule.'), { hint: 'Use spec.timeZone: "' + tz + '" instead.' });
+        if (dk === 'gha') throw Object.assign(new Error('GitHub Actions does not read CRON_TZ= in the cron string.'), { hint: 'Add timezone: "' + tz + '" next to the cron line.' });
+      }
+      if (e.tz && !E.validTz(e.tz)) throw Object.assign(new Error('Unknown timezone "' + e.tz + '".'), { hint: 'Use an IANA name such as Europe/London.' });
+    } catch (err) { e.error = err.message; e.hint = err.hint; e.spec = null; }
+    entries.push(e);
+  });
+  return entries;
+}
+
+/* ---------- State ---------- */
+var browserTz = (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } })();
+var zones = (function () { var z = []; try { z = Intl.supportedValuesOf('timeZone'); } catch (e) {} if (z.indexOf('UTC') === -1) z = ['UTC'].concat(z); return z; })();
+var tlDays = 1, cmpSel = [0, 1], last = null;
+
+function fillZones() {
+  var sel = $('tz'), now = Date.now();
+  var top = ['UTC', browserTz].filter(function (x, i, a) { return a.indexOf(x) === i; });
+  var g1 = h('optgroup', { label: 'Common' }), g2 = h('optgroup', { label: 'All zones' });
+  function opt(z) { var o = 0; try { o = E.offsetAt(z, now); } catch (e) {} return h('option', { value: z, text: z.replace(/_/g, ' ') + ' (' + offStr(o) + ')' + (z === browserTz ? ' · this browser' : '') }); }
+  top.concat(['America/New_York', 'Europe/London', 'Australia/Sydney', 'Asia/Bangkok']).filter(function (x, i, a) { return a.indexOf(x) === i; }).forEach(function (z) { g1.append(opt(z)); });
+  zones.forEach(function (z) { g2.append(opt(z)); });
+  sel.append(g1, g2); sel.value = browserTz;
+}
+
+function startInstant(tz) {
+  var v = $('from').value;
+  if (!v) return Math.floor(Date.now() / 6e4) * 6e4;
+  var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v);
+  if (!m) return Date.now();
+  return E.wallToInstant(tz, Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) - 1000; // so a run exactly at that minute is included
+}
+
+/* ---------- Render ---------- */
+function compute() {
+  var dk = $('dialect').value, gtz = $('tz').value, N = +$('count').value;
+  var entries = parseInput($('input').value, dk);
+  var res = { dk: dk, tz: gtz, N: N, entries: entries };
+  res.start = startInstant(gtz);
+  entries.forEach(function (e) {
+    if (!e.spec) return;
+    var tz = e.tz || (dk === 'gha' ? 'UTC' : gtz);
+    e.zone = tz; e.mdl = E.model(e.spec, !!e.tz && dk === 'cron');
+    var st = e.tz ? startInstant(tz) : res.start;
+    if (e.spec.reboot) { e.runs = []; e.warns = warnings(e.spec, tz, {}); return; }
+    var r = E.nextRuns(e.spec, tz, st, { limit: N, mdl: e.mdl });
+    e.runs = r.runs; e.never = r.never;
+    var mg = null;
+    for (var i = 1; i < e.runs.length; i++) { var g = e.runs[i].t - e.runs[i - 1].t; if (mg == null || g < mg) mg = g; }
+    e.warns = warnings(e.spec, tz, { minGap: mg });
+    if (e.never) e.warns.unshift({ level: 'bad', title: 'This never runs', body: neverWhy(e.spec) });
+    else if (e.runs.length && e.runs[0].t - st > 366 * 864e5) e.warns.unshift({ level: 'warn', title: 'Rarely runs', body: 'The next run is ' + rel(e.runs[0].t - st).replace('in ', '') + ' away.' });
+    var trans = E.transitions(tz, st, st + 400 * 864e5);
+    e.trans = trans;
+    e.dst = dstNotes(e.spec, tz, trans, e.mdl);
+    // Heat: 4 weeks, capped.
+    var hr = E.nextRuns(e.spec, tz, st, { limit: 60000, end: st + 28 * 864e5, mdl: e.mdl });
+    e.heat = hr.runs; e.heatCapped = hr.runs.length >= 60000;
+    if (dk === 'gha' && !e.tz && gtz !== 'UTC') e.ghaUtc = true;
+  });
+  return res;
+}
+function neverWhy(s) {
+  var f = s.f;
+  if (!s.d.quartz && f.dom.list.length && f.dom.list[0] >= 30 && f.mon.list.every(function (m) { return m === 2; })) return 'February never has day ' + f.dom.list[0] + '.';
+  if (f.dom.list.length && f.mon.list.length && f.dom.list[0] === 31 && f.mon.list.every(function (m) { return [2, 4, 6, 9, 11].indexOf(m) !== -1; })) return 'None of the chosen months has a 31st.';
+  if (f.year) return 'No matching day in the years ' + f.year.raw + ' (Quartz years run to 2099).';
+  return 'No matching day was found in the next 28 years (a full cycle of weekdays and leap years).';
+}
+
+function render() {
+  var out = $('out'); out.textContent = '';
+  var r = compute(); last = r;
+  var ok = r.entries.filter(function (e) { return e.spec; });
+  if (!r.entries.length) {
+    out.append(h('div', { class: 'card' }, h('b', { text: 'Paste a cron expression above' }), h('p', { class: 'hint', text: 'Or load the sample. Try 0 9 1-7 * MON, */7 * * * *, or 30 2 * * * with the timezone set to America/New_York.' })));
+    return;
+  }
+  var head = h('h2', { class: 'sec' }, h('span', { text: ok.length + ' schedule' + (ok.length === 1 ? '' : 's') + ' · ' + E.DIALECTS[r.dk].label }),
+    h('button', { class: 'btn sm', type: 'button', id: 'copymd', onclick: function (ev) { copyMd(ev.target); } }, 'Copy Markdown summary'));
+  out.append(head);
+  var zoneLine = h('p', { class: 'zone' }, 'Times are wall-clock times in ', code(r.tz), ' (' + offStr(E.offsetAt(r.tz, r.start)) + ' now), from ' + wallStr(r.start + 1000 + E.offsetAt(r.tz, r.start)) + '.');
+  if (r.dk === 'gha') zoneLine = h('p', { class: 'zone' }, 'GitHub Actions uses UTC unless an entry has ', code('timezone:'), '. Entries without one are shown in UTC; the picker sets the zone for the timeline axis.');
+  out.append(zoneLine);
+  var tr = E.transitions(r.tz, r.start, r.start + 400 * 864e5).slice(0, 2);
+  if (tr.length) out.append(h('p', { class: 'zone', text: 'Clock changes in ' + r.tz + ' in the next year: ' + tr.map(function (t) { return wallStr(t.T + t.oB) + ' → ' + wallTime(t.T + t.oA) + (t.oA > t.oB ? ' (an hour is skipped)' : ' (an hour repeats)'); }).join('; ') + '.' }));
+  if (PLATFORM[r.dk]) out.append(warnList([{ level: 'info', title: PLATFORM[r.dk].title, body: PLATFORM[r.dk].body }]));
+  if (ok.length) out.append(timeline(r, ok));
+  r.entries.forEach(function (e, i) { out.append(e.spec ? card(r, e, i) : errCard(e)); });
+  if (ok.length >= 2) out.append(compare(r, ok));
+  out.append(dstDoc(r.dk));
+}
+function errCard(e) {
+  return h('div', { class: 'card errc' }, h('div', { class: 'chead' }, e.label ? h('h3', { text: e.label }) : null, h('span', { class: 'expr', text: e.expr }), h('span', { class: 'badge', text: 'line ' + e.line })),
+    h('p', { class: 'err', text: e.error }), e.hint ? h('p', { class: 'hint', text: e.hint }) : null);
+}
+var ICON = { bad: '✕', warn: '!', info: 'i' };
+function warnList(list) {
+  return h('ul', { class: 'warns' }, list.map(function (w) { return h('li', { class: 'w ' + w.level }, h('span', { class: 'ic', 'aria-hidden': 'true', text: ICON[w.level] }), h('div', null, h('b', { text: w.title }), w.body)); }));
+}
+function card(r, e, idx) {
+  var s = e.spec, withSec = !!s.d.sec;
+  var c = h('div', { class: 'card', id: 'sched-' + idx });
+  c.append(h('div', { class: 'chead' }, e.label ? h('h3', { text: e.label }) : null, h('span', { class: 'expr', text: e.spec.macro && e.spec.macro !== '@reboot' ? e.spec.macro : e.expr.split(/\s+/).slice(0, s.reboot ? 1 : (s.d.command ? 5 : 7)).join(' ') }),
+    e.tz ? h('span', { class: 'badge', text: e.tz + ' (' + e.tzSrc + ')' }) : null, e.zone === 'UTC' && r.dk === 'gha' && !e.tz ? h('span', { class: 'badge', text: 'UTC' }) : null));
+  c.append(h('p', { class: 'say', text: sentence(s) }));
+  if (s.command && e.label !== s.command) c.append(h('div', { class: 'cmd', text: 'Command: ' + s.command }));
+  if (!s.reboot) {
+    var tb = h('table', { class: 'fields' }, h('colgroup', null, h('col', { class: 'c1' }), h('col', { class: 'c2' }), h('col'), h('col', { class: 'vals' })),
+      h('thead', null, h('tr', null, h('th', { text: 'Field' }), h('th', { text: 'Written' }), h('th', { text: 'Means' }), h('th', { class: 'vals', text: 'Values' }))));
+    var tbody = h('tbody');
+    fieldRows(s).forEach(function (row) { tbody.append(h('tr', null, h('td', { text: row.name }), h('td', { class: 'raw', text: row.raw }), h('td', { text: row.means }), h('td', { class: 'vals', text: row.values }))); });
+    tb.append(tbody); c.append(tb);
+  }
+  var ws = (e.ghaUtc ? [{ level: 'warn', title: 'Shown in UTC, not ' + r.tz, body: ['Without timezone: GitHub runs this in UTC. To run it in ' + r.tz + ' add ', code('timezone: "' + r.tz + '"'), ' under the cron line.'] }] : []).concat(e.dst || [], e.warns || []);
+  if (ws.length) c.append(warnList(ws));
+  if (s.reboot) return c;
+  var left = h('div', null, h('div', { class: 'sub', text: 'Next ' + e.runs.length + ' runs' + (e.zone !== r.tz ? ' (' + e.zone + ')' : '') }));
+  if (!e.runs.length) left.append(h('p', { class: 'hint', text: 'No runs found.' }));
+  else {
+    var ul = h('ol', { class: 'runs' }), now = Date.now();
+    e.runs.forEach(function (run) {
+      var wall = run.t + E.offsetAt(e.zone, run.t), flag = null;
+      if (run.f === 'moved') flag = h('span', { class: 'flag moved', text: 'Scheduled for ' + [run.w].concat(run.also || []).map(function (x) { return wallTime(x, withSec); }).join(', ') + ', which does not exist that day (clocks go forward)' });
+      else if (run.f === 'rep1') flag = h('span', { class: 'flag rep', text: 'First of two: this time happens twice (clocks go back)' });
+      else if (run.f === 'rep2') flag = h('span', { class: 'flag rep', text: 'Second time, an hour after the first' + (e.mdl === 'gha' ? ' (GitHub does not document this case)' : '') });
+      else if (run.f === 'once') flag = h('span', { class: 'flag rep', text: 'Runs once although this time happens twice' });
+      ul.append(h('li', null, h('span', { class: 'when', text: wallStr(wall, withSec) + ' ' + offStr(wall - run.t) }), h('span', { class: 'rel', text: rel(run.t - now) }), h('span', { class: 'utc', text: isoUtc(run.t, withSec) }), flag));
+    });
+    left.append(ul);
+  }
+  var right = h('div', null, h('div', { class: 'sub', text: 'When it runs, next 4 weeks' }), heat(e));
+  c.append(h('div', { class: 'split' }, left, right));
+  return c;
+}
+function heat(e) {
+  var grid = h('div', { class: 'heat', role: 'img' }), counts = [], max = 0, i, j;
+  for (i = 0; i < 7; i++) { counts.push([]); for (j = 0; j < 24; j++) counts[i].push(0); }
+  e.heat.forEach(function (run) { var w = new Date(run.t + E.offsetAt(e.zone, run.t)), wd = (w.getUTCDay() + 6) % 7; counts[wd][w.getUTCHours()]++; });
+  counts.forEach(function (row) { row.forEach(function (n) { if (n > max) max = n; }); });
+  grid.append(h('span'));
+  for (j = 0; j < 24; j++) grid.append(h('span', { class: 'hd', text: j % 6 === 0 ? String(j) : '' }));
+  var names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  for (i = 0; i < 7; i++) {
+    grid.append(h('span', { class: 'rl', text: names[i] }));
+    for (j = 0; j < 24; j++) {
+      var n = counts[i][j], a = n ? 0.25 + 0.75 * Math.log(1 + n) / Math.log(1 + max) : 0;
+      grid.append(h('span', { class: 'c', title: names[i] + ' ' + pad(j) + ':00–' + pad(j) + ':59: ' + n + ' run' + (n === 1 ? '' : 's'), style: n ? 'background:color-mix(in srgb,var(--accent) ' + Math.round(a * 100) + '%,var(--well))' : null }));
+    }
+  }
+  var total = e.heat.length;
+  grid.setAttribute('aria-label', total + ' runs in the next 4 weeks by weekday and hour');
+  return h('div', null, grid, h('p', { class: 'heatnote', text: (e.heatCapped ? 'More than ' + total : total) + ' run' + (total === 1 ? '' : 's') + ' in the next 28 days' + (e.heatCapped ? ' (counting stopped there)' : '') + '. Darker means more runs in that hour.' }));
+}
+function timeline(r, ok) {
+  var wrap = h('div', { class: 'panel' });
+  var span = tlDays * 864e5, start = r.start, end = start + span;
+  var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Timeline length' });
+  [[1, '24 hours'], [7, '7 days'], [30, '30 days']].forEach(function (o) {
+    seg.append(h('button', { type: 'button', 'aria-pressed': String(tlDays === o[0]), onclick: function () { tlDays = o[0]; render(); } }, o[1]));
+  });
+  wrap.append(h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap' }, h('b', { text: 'Timeline' }), seg));
+  ok.forEach(function (e, i) {
+    if (e.spec.reboot) return;
+    var rr = E.nextRuns(e.spec, e.zone, start, { limit: 20000, end: end, mdl: e.mdl }).runs;
+    var sv = svg('svg', { viewBox: '0 0 1000 26', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    sv.append(svg('rect', { x: 0, y: 4, width: 1000, height: 18, rx: 3, fill: 'var(--well)' }));
+    // Day boundaries in the picked zone.
+    for (var d = 0; d <= tlDays + 1; d++) {
+      var wb = (Math.floor((start + E.offsetAt(r.tz, start)) / 864e5) + d) * 864e5, tb = E.wallToInstant(r.tz, wb);
+      if (tb > start && tb < end) { var xb = (tb - start) / span * 1000; sv.append(svg('line', { x1: xb, x2: xb, y1: 0, y2: 26, stroke: 'var(--border)', 'stroke-width': 2 })); }
+    }
+    var buckets = {};
+    rr.forEach(function (run) { var x = Math.floor((run.t - start) / span * 500) * 2; buckets[x] = (buckets[x] || 0) + 1; });
+    Object.keys(buckets).forEach(function (x) {
+      sv.append(svg('rect', { x: x, y: 4, width: 2, height: 18, fill: 'var(--accent)' }));
+    });
+    wrap.append(h('div', { class: 'lane' }, h('div', { class: 'ln' }, h('b', { text: e.label || e.expr }), h('span', { text: rr.length >= 20000 ? '20000+ runs' : rr.length + ' run' + (rr.length === 1 ? '' : 's') })), sv));
+  });
+  var labels = tlDays === 1 ? [0, 6, 12, 18, 24].map(function (hh) { return wallTime(start + 1000 + E.offsetAt(r.tz, start) + hh * 36e5); }) : [0, 0.25, 0.5, 0.75, 1].map(function (f) { var t = start + 1000 + f * span; return wallDate(t + E.offsetAt(r.tz, t)).slice(0, -5); });
+  wrap.append(h('div', { class: 'axis' }, labels.map(function (l) { return h('span', { text: l }); })));
+  return wrap;
+}
+function compare(r, ok) {
+  var box = h('div', null, h('h2', { class: 'sec', text: 'Compare two schedules' }));
+  var p = h('div', { class: 'panel' });
+  var sels = [0, 1].map(function (k) {
+    var sel = h('select', { 'aria-label': 'Schedule ' + 'AB'[k] });
+    ok.forEach(function (e, i) { sel.append(h('option', { value: i, text: (e.label ? e.label + ' · ' : '') + e.expr.split(/\s+/).slice(0, e.spec.d.command ? 5 : 7).join(' ') })); });
+    sel.value = Math.min(cmpSel[k], ok.length - 1);
+    sel.addEventListener('change', function () { cmpSel[k] = +sel.value; render(); });
+    return sel;
+  });
+  if (sels[0].value === sels[1].value && ok.length > 1) { sels[1].value = sels[0].value === '0' ? '1' : '0'; }
+  p.append(h('div', { class: 'cmp' }, h('label', null, 'A', sels[0]), h('label', null, 'B', sels[1])));
+  var A = ok[+sels[0].value], B = ok[+sels[1].value], res = collide(r, A, B);
+  r.compare = { A: A, B: B, res: res };
+  if (A.spec.reboot || B.spec.reboot) p.append(h('p', { class: 'hint', text: '@reboot has no times to compare.' }));
+  else if (res.hits.length) {
+    p.append(h('div', { class: 'verdict bad' }, h('b', { text: 'They run in the same minute ' + res.count + (res.capped ? '+' : '') + ' time' + (res.count === 1 ? '' : 's') + ' in the next 30 days' }),
+      'First: ' + res.hits.slice(0, 1).map(function (t) { return wallStr(t + E.offsetAt(r.tz, t)); }) + '. If both touch the same resource (a database dump and a vacuum, two jobs on one small server), move one by a few minutes.'));
+    p.append(h('ol', { class: 'runs', style: 'margin-top:8px;max-height:240px' }, res.hits.slice(0, 20).map(function (t) { var w = t + E.offsetAt(r.tz, t); return h('li', null, h('span', { class: 'when', text: wallStr(w) + ' ' + offStr(w - t) }), h('span', { class: 'utc', text: isoUtc(t) })); })));
+  } else {
+    p.append(h('div', { class: 'verdict ok' }, h('b', { text: 'No minute in common in the next 30 days' }), res.closest != null ? 'Closest: ' + Math.round(res.closest / 6e4) + ' minute' + (Math.round(res.closest / 6e4) === 1 ? '' : 's') + ' apart, at ' + wallStr(res.closestAt + E.offsetAt(r.tz, res.closestAt)) + '.' : 'One of them does not run in that time.'));
+  }
+  box.append(p);
+  return box;
+}
+function collide(r, A, B) {
+  var end = r.start + 30 * 864e5;
+  if (A.spec.reboot || B.spec.reboot) return { hits: [], count: 0 };
+  var a = E.nextRuns(A.spec, A.zone, r.start, { limit: 100000, end: end, mdl: A.mdl }).runs, b = E.nextRuns(B.spec, B.zone, r.start, { limit: 100000, end: end, mdl: B.mdl }).runs;
+  var set = {}, hits = [], count = 0;
+  a.forEach(function (x) { set[Math.floor(x.t / 6e4)] = true; });
+  var seen = {};
+  b.forEach(function (x) { var k = Math.floor(x.t / 6e4); if (set[k] && !seen[k]) { seen[k] = true; count++; if (hits.length < 50) hits.push(k * 6e4); } });
+  var closest = null, at = null, i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    var dd = Math.abs(a[i].t - b[j].t);
+    if (closest == null || dd < closest) { closest = dd; at = Math.min(a[i].t, b[j].t); }
+    if (a[i].t < b[j].t) i++; else j++;
+  }
+  return { hits: hits, count: count, capped: a.length >= 100000 || b.length >= 100000, closest: closest, closestAt: at };
+}
+function dstDoc(dk) {
+  var d = h('details', { class: 'doc panel', style: 'margin-top:30px' }, h('summary', { text: 'How clock changes (DST) are handled' }));
+  d.append(h('p', { text: 'Schedulers disagree here, so this page models each one separately and says which model a run comes from.' }));
+  var t = h('table', null, h('thead', null, h('tr', null, h('th', { text: 'Dialect' }), h('th', { text: 'Skipped hour (clocks forward)' }), h('th', { text: 'Repeated hour (clocks back)' }))));
+  var rows = [
+    ['Linux cron (Vixie, cronie)', 'A fixed-time job (no * at the start of the minute or hour field) runs right after the change. A wildcard job such as */15 * * * * or 30 */2 * * * follows the new clock, so its runs in the skipped hour are lost.', 'A fixed-time job runs once, the first time. A wildcard job follows the clock and runs in both copies of the hour.'],
+    ['cronie with CRON_TZ=', 'cronie has no special handling for a job\'s own zone (its source says jobs may be missed or run twice). Modelled like the row below.', 'Modelled as running twice.'],
+    ['GitHub Actions with timezone:', 'Documented: runs in a skipped hour move to the next valid time (02:30 runs at 03:00).', 'Not documented. Shown as running twice, and marked.'],
+    ['Kubernetes, 6-field, Quartz', 'The wall clock is matched as it happens (the robfig/cron algorithm used by Kubernetes works this way): times in the gap never match and are skipped.', 'Matched twice, so it runs twice. Quartz and Spring use Java calendars and may differ; check before relying on it.']
+  ];
+  var tb = h('tbody'); rows.forEach(function (row) { tb.append(h('tr', null, row.map(function (x, i) { return h(i ? 'td' : 'th', { text: x }); }))); }); t.append(tb);
+  d.append(t);
+  d.append(h('p', { text: 'The cron rule comes from cron(8) and cron.c in cronie: when the clock jumps forward by less than 3 hours, cron runs the wildcard jobs for the new minute and then the fixed-time jobs for every skipped minute; when it jumps back, it runs only wildcard jobs until the clock catches up. The man page describes the cut-off as "granularity greater than one hour"; the code checks whether the minute or hour field starts with *, which is what this page follows. Jumps of 3 hours or more are treated as clock corrections. Real cron uses the machine\'s zone, which is often UTC on servers: pick that zone here.' }));
+  return d;
+}
+
+/* ---------- Markdown ---------- */
+function md() {
+  var r = last; if (!r) return '';
+  var L = ['# Cron schedules', '', 'Dialect: ' + E.DIALECTS[r.dk].label + ' · timezone: ' + r.tz + ' · from ' + wallStr(r.start + 1000 + E.offsetAt(r.tz, r.start)), ''];
+  if (PLATFORM[r.dk]) L.push('> **' + PLATFORM[r.dk].title + '.** ' + PLATFORM[r.dk].body, '');
+  r.entries.forEach(function (e) {
+    L.push('## ' + (e.label ? e.label + ' — ' : '') + '`' + e.expr.replace(/`/g, '') + '`', '');
+    if (!e.spec) { L.push('**Error:** ' + e.error + (e.hint ? ' ' + e.hint : ''), ''); return; }
+    L.push(sentence(e.spec), '');
+    if (!e.spec.reboot) {
+      L.push('| Field | Written | Means |', '|---|---|---|');
+      fieldRows(e.spec).forEach(function (row) { L.push('| ' + row.name + ' | `' + row.raw + '` | ' + row.means.replace(/\|/g, '\\|') + ' |'); });
+      L.push('');
+    }
+    var ws = (e.dst || []).concat(e.warns || []);
+    ws.forEach(function (w) { L.push('- **' + w.title + '** ' + textOf(w.body)); });
+    if (ws.length) L.push('');
+    if (e.runs && e.runs.length) {
+      L.push('Next ' + e.runs.length + ' runs (' + e.zone + '):', '');
+      e.runs.forEach(function (run) { var w = run.t + E.offsetAt(e.zone, run.t); L.push('- ' + wallStr(w, !!e.spec.d.sec) + ' ' + offStr(w - run.t) + ' (' + isoUtc(run.t, !!e.spec.d.sec) + ')' + (run.f === 'moved' ? ' — moved, scheduled time does not exist' : run.f === 'rep1' || run.f === 'rep2' ? ' — repeated hour' : '')); });
+      L.push('');
+    }
+  });
+  if (r.compare && r.compare.res) {
+    var c = r.compare.res;
+    L.push('## Compare', '', (r.compare.A.label || r.compare.A.expr) + ' vs ' + (r.compare.B.label || r.compare.B.expr) + ': ' + (c.count ? c.count + ' shared minute' + (c.count === 1 ? '' : 's') + ' in the next 30 days, first at ' + wallStr(c.hits[0] + E.offsetAt(r.tz, c.hits[0])) : 'no shared minute in the next 30 days'), '');
+  }
+  return L.join('\n');
+}
+function textOf(b) {
+  if (b == null) return '';
+  if (Array.isArray(b)) return b.map(textOf).join('');
+  if (b.nodeType) return b.tagName === 'CODE' ? '`' + b.textContent + '`' : b.textContent;
+  return String(b);
+}
+function copyMd(btn) {
+  var text = md();
+  function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy Markdown summary'; }, 1400); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+  else { fallback(text); done(); }
+}
+function fallback(text) { var ta = h('textarea'); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); }
+
+/* ---------- Sample ---------- */
+var SAMPLE = [
+  '# A small server\'s crontab',
+  'MAILTO=ops@example.com',
+  '30 2 * * * /usr/local/bin/backup-db.sh',
+  '0 9 1-7 * MON /opt/reports/send-monthly-summary.sh',
+  '*/7 * * * * /usr/local/bin/poll-queue',
+  '15 */6 * * * find /tmp/uploads -mmin +360 -delete',
+  '0 3 * * 7 /usr/local/bin/rotate-logs --keep 8',
+  '0 0 30 2 * /usr/local/bin/leap-cleanup',
+  '@reboot /usr/local/bin/start-worker'
+].join('\n');
+
+/* ---------- Wire up ---------- */
+var root = document.documentElement, themeBtn = $('theme');
+function curTheme() { return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+function themeLabel() { themeBtn.setAttribute('aria-label', curTheme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); }
+themeLabel();
+themeBtn.addEventListener('click', function () {
+  var n = curTheme() === 'dark' ? 'light' : 'dark'; root.dataset.theme = n;
+  try { localStorage.setItem('cron-timeline:theme', n); } catch (e) {}
+  themeLabel();
+});
+fillZones();
+var timer;
+$('input').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(render, 200); });
+['dialect', 'tz', 'count', 'from'].forEach(function (id) { $(id).addEventListener('change', render); });
+$('now').addEventListener('click', function () { $('from').value = ''; render(); });
+$('sample').addEventListener('click', function () { $('dialect').value = 'cron'; $('tz').value = 'America/New_York'; $('from').value = '2027-03-13T12:00'; $('input').value = SAMPLE; cmpSel = [0, 4]; render(); });
+$('clear').addEventListener('click', function () { $('input').value = ''; render(); });
+render();
+})();
+</script>
+</body>
+</html>
